@@ -6,12 +6,12 @@ ni vérification de leurs fichiers natifs, ni autorisation d'exécution.
 
 ## Spécification publique proposée
 
-Le fichier `requirements-candidate.txt` contient les quatre imports tiers directs.
-Le [verrou candidat](../requirements-lock-candidate.txt) fixe les 28 distributions
+Le fichier [requirements.txt](../requirements.txt) contient les quatre imports tiers directs.
+Le [verrou public](../requirements-lock.txt) fixe les 28 distributions
 et SHA-256 des wheels envisagées, transitives comprises, pour Windows x64 et
 CPython 3.14.3. Ces empreintes proviennent des métadonnées PyPI consultées ;
 elles ne constituent pas une qualification ni une autorisation d'exécution.
-Après qualification, les fichiers pourront perdre leur suffixe `candidate`.
+Ces noms sont ceux du dépôt public ; ils ne prouvent pas une installation propre qualifiée.
 Aucun packaging installable
 `pyproject.toml` n'est nécessaire pour cette application lancée depuis ses sources.
 
@@ -82,7 +82,35 @@ l'exigence supplémentaire de confinement du système de fichiers au niveau OS ;
 ne pas présenter ces tests comme une certification de sandbox natif. Aucune
 installation propre, qualité sémantique générale ou robustesse à tout média
 n'est qualifiée par ces essais. Le runtime actif 18.1.0 reste inchangé.
-Une revue indépendante de cette correction reste nécessaire avant publication.
+Le propriétaire rapporte que Claude Code a terminé la revue indépendante ciblée
+du candidat `b69b23b880b11d9a04d919e95a3d51d186de6db9` avec **GO WITH CONDITIONS**.
+Les conditions portent sur les références du verrou, les avis résiduels ci-dessous,
+le plan de bascule/rollback et les autorisations finales distinctes. Cette étape
+ne change que la documentation. Les régressions et l'inventaire public doivent
+être revérifiés avant publication ; aucune activation ni publication n'est effectuée.
+
+### Avis résiduels et précautions de téléchargement
+
+Le contrôle borné PyPI/OSV du 13 décembre 2026 a également signalé les versions
+ci-dessous. Elles restent fixées : aucune mise à niveau supplémentaire n'est
+incluse dans cette correction. Leur non-utilisation dans le parcours local testé
+ne signifie pas que les distributions sont exemptes de vulnérabilités.
+
+| Distribution conservée | Avis et applicabilité au parcours testé |
+| --- | --- |
+| certifi 2026.7.22 | Avis sur la confiance des chaînes de certificats ([GHSA-6q48-6c7w-9gw2](https://github.com/advisories/GHSA-6q48-6c7w-9gw2)). L'ASR ouvre un modèle local et n'effectue pas de validation TLS distante. Cette conclusion ne couvre pas un outil de téléchargement utilisant ce certifi. |
+| filelock 3.32.3 | Avis de permissions, courses et disponibilité des verrous. L'application utilise ses propres verrous OS ; le modèle existant évite la branche de téléchargement/cache du Hub. Cela ne qualifie pas les répertoires partagés ni les téléchargements futurs. |
+| Pillow 12.3.0 | Avis concernant des décodeurs, transformations, métadonnées et ajouts PDF. Les exports testés utilisent du texte échappé et des polices locales avec ReportLab, sans image utilisateur ni ajout PDF Pillow. D'autres usages d'imagerie restent concernés. |
+| setuptools 84.0.0 | Avis d'installation de wheel en mode legacy egg ([GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w)). Présent dans le verrou public de reconstruction, mais exclu du runtime historique à 26 distributions et bloqué par le garde d'import. La reconstruction complète à 28 distributions reste à qualifier. |
+
+Pour acquérir des composants, utiliser un outil séparément approuvé et une chaîne
+TLS de confiance, pas ce runtime ASR ni son certifi signalé. Vérifier les sources
+officielles, URL finales et hashes publiés avant toute exécution ; ne jamais
+désactiver TLS, Defender ou SmartScreen. Éviter les installations legacy egg et
+examiner à nouveau les avis applicables à l'outil d'installation avant un setup
+neuf. Ne pas traiter le verrou comme une recommandation de réutilisation générale
+de ces versions pour le réseau ou l'imagerie. Les guards Python ne confinent pas
+les DLL au niveau OS. Une utilisation plus large exige une revue distincte.
 
 ## B. Dépendances transitives
 
@@ -198,7 +226,7 @@ Commandes indicatives, **non exécutées** pour la nouvelle installation :
 
 ```powershell
 & 'C:\path\to\approved-python\python.exe' -I -B -m venv .venv
-& '.\.venv\Scripts\python.exe' -I -B -m pip --isolated install --no-index --find-links .\wheelhouse --only-binary=:all: --require-hashes --no-cache-dir -r .\requirements-lock-candidate.txt
+& '.\.venv\Scripts\python.exe' -I -B -m pip --isolated install --no-index --find-links .\wheelhouse --only-binary=:all: --require-hashes --no-cache-dir -r .\requirements-lock.txt
 & '.\.venv\Scripts\python.exe' -I -B -m pip --isolated check
 ```
 
