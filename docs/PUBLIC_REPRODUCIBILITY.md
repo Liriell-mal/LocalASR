@@ -26,15 +26,49 @@ Voir les [installations reproductibles documentées par pip](https://pip.pypa.io
 | Package | Version candidate actuelle | Import applicatif |
 |---|---|---|
 | faster-whisper | 1.2.1 | `app/worker.py` : WhisperModel |
-| av (PyAV) | 18.1.0 | `app/decoder.py` : décodage et rééchantillonnage |
+| av (PyAV) | 18.1.1 | `app/decoder.py` : décodage et rééchantillonnage |
 | numpy | 2.5.2 | `app/decoder.py` : signal float32 |
 | reportlab | 5.0.1 | `app/pdf.py` : génération PDF |
 
 PyAV et NumPy doivent être déclarés directement même s'ils apparaissent également
 dans le graphe transitif. CTranslate2 est le moteur effectif, mais LocalASR ne
 l'importe pas directement : sa version est fixée dans le verrou de qualification.
-Les versions exactes ci-dessus reproduisent les versions locales observées, sans
-revendiquer de compatibilité avec des versions non testées.
+Les versions exactes ci-dessus conservent les versions locales observées, sauf
+PyAV 18.1.1 préparé pour remplacer 18.1.0. La qualification native de cette
+correction reste en attente de l'autorisation propre au nouvel inventaire.
+
+### Correction PyAV 18.1.1 — qualification isolée en attente
+
+Ne pas réinstaller 18.1.0 : cette version est retirée sur
+[PyPI](https://pypi.org/project/av/18.1.0/). Le correctif retenu est
+[18.1.1](https://github.com/PyAV-Org/PyAV/releases/tag/v18.1.1).
+Le seul changement de distribution prévu est `av==18.1.0` vers `av==18.1.1`.
+Il inclut les bibliothèques natives embarquées dans cette wheel ; leur identité
+ne doit pas être assimilée à celle des anciennes DLL.
+
+Wheel officielle Windows x64 / Python standard avec GIL :
+`av-18.1.1-cp311-abi3-win_amd64.whl`, SHA-256
+`2f93f859e0705abe2958889ef08699db44a3ff11964e1bbe2a6beb95a680e248`.
+URL d'acquisition exacte :
+https://files.pythonhosted.org/packages/a7/7a/0fbac30a189599d32a9cb8439b38b95521c091e041c3736d2a0c947c7f10/av-18.1.1-cp311-abi3-win_amd64.whl
+
+L'archive officielle a été acquise sans redirection ; son hash et les 250 entrées
+hachées du RECORD correspondent. Les 72 DLL/PYD AMD64 n'ont pas de signature
+Authenticode. Leur chargement nécessite donc une exception humaine explicite
+dans les environnements appliquant cette politique. Aucun fichier natif nouveau
+n'a encore été exécuté pour cette préparation.
+
+La contrainte Python `>=3.11` et le tag ABI stable acceptent CPython 3.14.3 x64
+standard ; faster-whisper 1.2.1 déclare `av>=11`. Ces vérifications statiques ne
+remplacent pas les tests de décodage, transcription et intégration après accord.
+Le runtime existant reste inchangé. Ne pas recopier son ancienne approbation :
+la copie isolée doit avoir un inventaire et une autorisation propres, puis la
+migration éventuelle doit conserver une sauvegarde et un rollback vérifiables.
+
+Le test facultatif `tests/qualify_pyav.py` produit et décode des WAV/MP3/MP4/MOV
+synthétiques ordinaires ; il refuse le chargement avant l'accord lié à l'inventaire.
+Il ne reproduit aucune vulnérabilité. Son résultat natif est **en attente**.
+Une revue indépendante de cette correction reste nécessaire avant publication.
 
 ## B. Dépendances transitives
 
@@ -122,7 +156,7 @@ Requires-Python du lot acceptent 3.14.3 ; PyPI propose des wheels compatibles :
 (tokenizers/protobuf), `cp38-abi3` (hf-xet), ou Python pur `*-none-any`.
 Les wheels `cp314t` (free-threading), ARM64 et win32 ne sont pas retenues.
 Exemples officiels : [NumPy](https://pypi.org/project/numpy/2.5.2/),
-[PyAV](https://pypi.org/project/av/18.1.0/),
+[PyAV](https://pypi.org/project/av/18.1.1/),
 [CTranslate2](https://pypi.org/project/ctranslate2/4.8.1/).
 
 La disponibilité d'une wheel ne prouve ni le chargement de ses DLL ni la réussite
