@@ -34,10 +34,10 @@ PyAV et NumPy doivent être déclarés directement même s'ils apparaissent éga
 dans le graphe transitif. CTranslate2 est le moteur effectif, mais LocalASR ne
 l'importe pas directement : sa version est fixée dans le verrou de qualification.
 Les versions exactes ci-dessus conservent les versions locales observées, sauf
-PyAV 18.1.1 préparé pour remplacer 18.1.0. La qualification native de cette
-correction reste en attente de l'autorisation propre au nouvel inventaire.
+PyAV 18.1.1 qualifié dans une copie isolée pour remplacer 18.1.0. Le remplacement
+du runtime actif et la publication restent soumis à des accords séparés.
 
-### Correction PyAV 18.1.1 — qualification isolée en attente
+### Correction PyAV 18.1.1 — qualification isolée effectuée
 
 Ne pas réinstaller 18.1.0 : cette version est retirée sur
 [PyPI](https://pypi.org/project/av/18.1.0/). Le correctif retenu est
@@ -55,19 +55,33 @@ https://files.pythonhosted.org/packages/a7/7a/0fbac30a189599d32a9cb8439b38b95521
 L'archive officielle a été acquise sans redirection ; son hash et les 250 entrées
 hachées du RECORD correspondent. Les 72 DLL/PYD AMD64 n'ont pas de signature
 Authenticode. Leur chargement nécessite donc une exception humaine explicite
-dans les environnements appliquant cette politique. Aucun fichier natif nouveau
-n'a encore été exécuté pour cette préparation.
+dans les environnements appliquant cette politique. Le propriétaire a accepté
+cette exception pour les fichiers exacts avant leur exécution de qualification.
 
 La contrainte Python `>=3.11` et le tag ABI stable acceptent CPython 3.14.3 x64
-standard ; faster-whisper 1.2.1 déclare `av>=11`. Ces vérifications statiques ne
-remplacent pas les tests de décodage, transcription et intégration après accord.
+standard ; faster-whisper 1.2.1 déclare `av>=11`. Le chargement et les tests
+fonctionnels ci-dessous confirment cette compatibilité sur l'environnement testé.
 Le runtime existant reste inchangé. Ne pas recopier son ancienne approbation :
 la copie isolée doit avoir un inventaire et une autorisation propres, puis la
 migration éventuelle doit conserver une sauvegarde et un rollback vérifiables.
 
 Le test facultatif `tests/qualify_pyav.py` produit et décode des WAV/MP3/MP4/MOV
 synthétiques ordinaires ; il refuse le chargement avant l'accord lié à l'inventaire.
-Il ne reproduit aucune vulnérabilité. Son résultat natif est **en attente**.
+L'option `--multichannel` vérifie un MOV valide à six canaux dans l'ordre
+FL/FC/FR/BL/BR/LFE. Aucun test de reproduction de vulnérabilité n'est effectué.
+Résultats : neuf cas de décodage passent (quatre formats avec une tonalité,
+quatre avec une phrase synthétique de 12,46 s, puis le MOV à six canaux).
+Quatre transcriptions LocalASR réelles, avec le modèle small déjà présent et les
+profils CPU inchangés, passent avec texte/horodatages/export JSON/SRT/TXT/PDF
+cohérents. Les deux profils LocalAtSN (reference et vad_regions) passent aussi.
+La durée MP4 diffère au plus de 8 ms dans ces fixtures ; les sources sont inchangées.
+
+L'exécution a utilisé des comptes non administrateurs, les réglages hors ligne
+et des données inventées uniquement. Le propriétaire a explicitement levé
+l'exigence supplémentaire de confinement du système de fichiers au niveau OS ;
+ne pas présenter ces tests comme une certification de sandbox natif. Aucune
+installation propre, qualité sémantique générale ou robustesse à tout média
+n'est qualifiée par ces essais. Le runtime actif 18.1.0 reste inchangé.
 Une revue indépendante de cette correction reste nécessaire avant publication.
 
 ## B. Dépendances transitives

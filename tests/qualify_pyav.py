@@ -26,6 +26,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--speech-wav', type=Path)
+    parser.add_argument('--multichannel', action='store_true',
+                        help='Use one valid six-channel film-order MOV fixture instead of four stereo fixtures')
     args = parser.parse_args()
     from app.config import offline, settings
     from app.security import enable_reviewed_imports
@@ -54,23 +56,28 @@ def main():
         fixture_kind = 'generated 440 Hz tone; not linguistic ASR qualification'
     assert 0 < len(signal) <= 45*rate and np.isfinite(signal).all()
     signal = np.clip(signal, -.9, .9)
+    if args.multichannel:
+        signal = signal * .2  # Avoid downmix clipping with six identical fixture channels.
     duration = len(signal)/rate
     reference = np.round(signal[::3]*32767).astype('<i2').astype(np.float32)/32768
     specs = [('ordinary.wav', 'wav', 'pcm_s16le', 'stereo'),
              ('ordinary.mp3', 'mp3', 'libmp3lame', 'stereo'),
              ('ordinary.mp4', 'mp4', 'aac', 'stereo'),
              ('ordinary.mov', 'mov', 'pcm_s16le', 'stereo')]
+    if args.multichannel:
+        specs = [('film-order.mov', 'mov', 'pcm_s16le', 'FL+FC+FR+BL+BR+LFE')]
     results = []
     for filename, container_format, codec, layout in specs:
         target = out/filename
         with av.open(str(target), 'w', format=container_format) as container:
             stream = container.add_stream(codec, rate=rate)
             stream.layout = layout
+            channel_count = len(stream.layout.channels)
             stream.bit_rate = 192000
             resampler = av.AudioResampler(format=stream.codec_context.format.name, layout=layout, rate=rate)
             for start in range(0, len(signal), 1024):
                 chunk = signal[start:start+1024]
-                frame = av.AudioFrame.from_ndarray(np.stack([chunk, chunk]), format='fltp', layout=layout)
+                frame = av.AudioFrame.from_ndarray(np.stack([chunk] * channel_count), format='fltp', layout=layout)
                 frame.sample_rate = rate
                 frame.pts = start
                 frame.time_base = Fraction(1, rate)
@@ -96,12 +103,16 @@ def main():
             assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16000)
             assert wav.getnframes() == len(decoded)
         with av.open(str(target), 'r', options={'protocol_whitelist':'file,pipe'}) as container:
+            input_channels = [channel.name for channel in container.streams.audio[0].layout.channels]
+            if args.multichannel:
+                assert input_channels == ['FL', 'FC', 'FR', 'BL', 'BR', 'LFE'], input_channels
             frames = list(container.decode(audio=0))
             stamps = [float(f.pts*f.time_base) for f in frames if f.pts is not None]
             assert stamps and all(b >= a for a,b in zip(stamps, stamps[1:]))
         results.append({'file': filename, 'sha256': before, 'duration_seconds': actual_duration,
             'duration_error_seconds': abs(actual_duration-duration), 'correlation': correlation,
-            'samples': len(decoded), 'frame_timestamps_monotonic': True, 'source_unchanged': True})
+            'samples': len(decoded), 'input_channels': input_channels,
+            'frame_timestamps_monotonic': True, 'source_unchanged': True})
     result = {'passed': True, 'pyav': av.__version__, 'library_versions': av.library_versions,
         'fixture_kind': fixture_kind, 'expected_duration_seconds': duration,
         'normal_media_formats': results, 'vulnerability_or_exploit_tests': False,

@@ -1,5 +1,26 @@
 # Tests publics
 
+## Qualification facultative PyAV 18.1.1
+
+Après l'accord propre au runtime exact, avec son interpréteur configuré :
+
+```powershell
+python -I -B -S tests/qualify_pyav.py --output work/media-check
+python -I -B -S tests/qualify_pyav.py --speech-wav work/invented-speech.wav --multichannel --output work/multichannel-check
+```
+
+Utiliser une sortie neuve et un sous-processus borné (90 secondes pour ces courts
+cas), sans privilèges administrateur. Le test vérifie l'accord avant les imports
+natifs, refuse le réseau Python et les programmes enfants, ne télécharge rien,
+et ne fait aucune reproduction de vulnérabilité. Le second exemple exige une
+phrase fictive créée localement ; ne pas fournir d'enregistrement privé.
+Les gardes Python ne constituent pas une isolation OS des DLL.
+
+La qualification locale du 13 décembre 2026 a réussi neuf cas de décodage,
+quatre transcriptions/export LocalASR et deux intégrations LocalAtSN, avec les
+réglages modèles existants. Les preuves et médias synthétiques restent hors Git.
+Ces essais ciblés ne certifient pas tous les codecs, médias ou installations.
+
 Les tests unitaires ne chargent aucun modèle ni runtime ASR. Ils utilisent la
 bibliothèque standard de Python et des données synthétiques créées dans des
 dossiers temporaires propres aux tests. Le lanceur de tests refuse les accès aux
