@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import hmac
 import json
 import mimetypes
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import threading
 import uuid
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -17,6 +19,7 @@ from .config import ROOT, MEDIA_EXTENSIONS, check_local_directory, offline, runt
 from .pdf import make_pdf
 from .security import approval_present, deny_external_network
 from .storage import Store, read_json, write_json
+from .media import after_success, cleanup, mark_upload
 
 
 class Application:
@@ -30,7 +33,19 @@ class Application:
             if item["status"] in ("QUEUED", "TRANSCRIBING"):
                 self.store.metadata(item["id"], status="ERROR", stage="Traitement interrompu", error_code="INTERRUPTED")
 
-    def start(self, source, profile, test, limit):
+    def finish_upload(self, process, source, identifier):
+        if process.wait() != 0:
+            return
+        with self.guard, self.store.lock:
+            if self.process is not process:
+                return
+            try:
+                after_success(self.store, source, identifier)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, wave.Error, EOFError):
+                # Preserve the upload if a dependency is uncertain.
+                return
+
+    def start(self, source, profile, test, limit, *, from_inbox=False):
         if profile not in settings()["profiles"]:
             raise ValueError("Profil inconnu.")
         if not isinstance(test, bool) or (limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 300)):
@@ -48,6 +63,8 @@ class Application:
         with self.guard:
             if self.process is not None and self.process.poll() is None:
                 raise ValueError("Une transcription est déjà en cours.")
+            if not source.is_file():
+                raise ValueError("Source absente.")
             identifier = self.store.create(source, profile, test, limit)
             try:
                 self.process = subprocess.Popen([settings()["python"], "-I", "-B", "-S", str(ROOT / "run.py"), "worker", str(self.store.root), identifier],
@@ -56,6 +73,8 @@ class Application:
             except OSError:
                 self.store.metadata(identifier, status="ERROR", stage="Démarrage impossible", error_code="WORKER_START_FAILED")
                 raise ValueError("Impossible de démarrer le moteur local.") from None
+            if from_inbox and source.parent == self.store.inbox and not test and limit is None:
+                threading.Thread(target=self.finish_upload, args=(self.process, source, identifier), daemon=True).start()
             return {"id": identifier}
 
 
@@ -216,29 +235,47 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
         if path == "/api/upload":
+            if self.app.process is not None and self.app.process.poll() is None:
+                self.close_connection = True
+                return self.respond({"error": "Attendez la fin de la transcription avant l’import."}, 409)
             name = query.get("name", [""])[0]
-            if Path(name).name != name or Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
+            if ":" in name or Path(name).name != name or Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
                 raise ValueError("Fichier incorrect.")
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 50 * 1024 ** 3:
                 raise ValueError("Taille incorrecte.")
             name = uuid.uuid4().hex[:10] + "_" + name
+            check_local_directory(self.app.store.inbox)
             destination = self.app.store.inbox / name
             partial = destination.with_suffix(destination.suffix + ".partial")
+            sha = hashlib.sha256()
+            output = partial.open("xb")
             try:
-                with partial.open("xb") as stream:
+                with output as stream:
                     remaining = length
                     while remaining:
                         chunk = self.rfile.read(min(1024 * 1024, remaining))
                         if not chunk:
                             raise ValueError("Copie interrompue.")
                         stream.write(chunk)
+                        sha.update(chunk)
                         remaining -= len(chunk)
-                os.rename(partial, destination)
+                # Publish without replacing a pre-existing file, even on collision.
+                os.link(partial, destination)
             finally:
                 partial.unlink(missing_ok=True)
+            mark_upload(self.app.store, destination, sha.hexdigest())
             return self.respond({"name": name})
         payload = self.body()
+        if path in ("/api/media-preview", "/api/release-media"):
+            with self.app.guard, self.app.store.lock:
+                if self.app.process is not None and self.app.process.poll() is None:
+                    return self.respond({"error": "Attendez la fin du traitement."}, 409)
+                try:
+                    result = cleanup(self.app.store, payload, path == "/api/release-media")
+                except (OSError, ValueError, TypeError, KeyError, AttributeError, wave.Error, EOFError):
+                    return self.respond({"error": "Nettoyage bloqué. Vérifiez l’original, la validation et les projets en cours."}, 409)
+            return self.respond(result)
         if path == "/api/transcribe":
             if payload.get("reference"):
                 source = Path(payload["reference"])
@@ -247,7 +284,8 @@ class Handler(BaseHTTPRequestHandler):
                 if Path(name).name != name:
                     raise ValueError("Nom incorrect.")
                 source = self.app.store.inbox / name
-            return self.respond(self.app.start(source, payload.get("profile", "francais"), payload.get("test", False), payload.get("limit_seconds")), 202)
+            return self.respond(self.app.start(source, payload.get("profile", "francais"), payload.get("test", False),
+                                               payload.get("limit_seconds"), from_inbox=not payload.get("reference")), 202)
         match = re.fullmatch(r"/api/projects/([a-f0-9]{32})/(save|reset|validate|export)", path)
         if not match:
             return self.respond({"error": "Introuvable."}, 404)

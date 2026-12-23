@@ -12,6 +12,20 @@ The application is designed around a simple principle:
 
 LocalASR is an experimental personal project.
 
+## Update 2 — Media storage cleanup
+
+Browser uploads used to leave a full copy of each recording in INBOX after
+transcription. Large videos could fill the drive over time. LocalASR now removes
+eligible new copies after it verifies the saved transcript and playback audio.
+Failed or interrupted runs keep the files needed for recovery.
+
+**Existing recordings are never cleaned up automatically.** You can now
+[check an old copy against the original](#managing-recording-storage), see how
+much space you can recover and decide whether to remove it. Your original stays
+in place.
+
+Previous update · [Update 1 — PyAV 18.1.1](docs/PUBLIC_REPRODUCIBILITY.md)
+
 ## LocalASR interface
 
 ![Interface principale de LocalASR](docs/LocalASR1.png)
@@ -19,6 +33,24 @@ LocalASR is an experimental personal project.
 ## Validation and Exports
 
 After reviewing and correcting the transcription, users can validate the final version and export it in PDF, TXT, SRT, or JSON format.
+
+### Managing recording storage
+
+Use **Utiliser un fichier sans copie** to transcribe directly from a local path.
+Browser uploads create a working copy in INBOX. LocalASR removes a new, uniquely
+referenced upload after a full run verifies the original, the saved transcript
+and the playback WAV. Test runs, failures, interrupted work and uncertain
+ownership keep their copies for recovery.
+
+For older uploads, open **Utiliser le dossier INBOX**, select the copy and enter
+the full path to its original outside LocalASR storage. Select **Vérifier la copie
+INBOX sélectionnée** to compare contents and preview the space you can recover.
+Confirm only after checking the filename. A shared file or missing original
+blocks this action.
+
+After validation, **Libérer l’audio après validation** separately releases the
+playback WAV. This disables listening in that project. The transcript, PDF and
+original recording remain available.
 
 ![Validation et exports](docs/localASR2.png)
 

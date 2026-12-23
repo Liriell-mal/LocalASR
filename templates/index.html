@@ -8,8 +8,11 @@
 <section class="card"><h1>Une nouvelle transcription</h1><p class="muted">Audio ou vidéo · WAV, MP3, M4A, MP4, MOV, MKV</p>
 <label id="drop" class="drop" for="file"><span class="plus" aria-hidden="true">＋</span><strong>Choisir un fichier</strong><span>ou le déposer ici</span><input id="file" type="file" accept=".wav,.mp3,.m4a,.mp4,.mov,.mkv"></label>
 <p id="selected" class="muted">Aucun fichier sélectionné</p>
-<details><summary>Utiliser le dossier INBOX</summary><p id="inboxPath" class="path"></p><label for="inbox">Fichiers disponibles</label><select id="inbox"><option value="">Choisir…</option></select><button id="refreshInbox" class="quiet">Actualiser</button></details>
-<details><summary>Utiliser un fichier sans le déplacer</summary><label for="reference">Chemin complet du fichier local</label><input id="reference" type="text" placeholder="C:\…\video.mp4"><p class="muted">L’original est conservé. Les résultats restent dans LocalASR.</p></details>
+<details><summary>Utiliser le dossier INBOX</summary><p id="inboxPath" class="path"></p><label for="inbox">Fichiers disponibles</label><select id="inbox"><option value="">Choisir…</option></select><button id="refreshInbox" class="quiet">Actualiser</button>
+<label for="cleanupOriginal">Nettoyage facultatif · chemin complet de l’original hors de LocalASR</label>
+<input id="cleanupOriginal" type="text" autocomplete="off" placeholder="C:\…\video.mp4">
+<button id="cleanInbox" class="quiet">Vérifier la copie INBOX sélectionnée</button></details>
+<details open><summary>Utiliser un fichier sans copie</summary><label for="reference">Chemin complet du fichier local</label><input id="reference" type="text" placeholder="C:\…\video.mp4"><p class="muted">L’original est conservé. Le dépôt par navigateur crée une copie temporaire, retirée après transcription complète vérifiée. Le WAV reste disponible pour la réécoute.</p></details>
 <label for="profile">Profil de transcription</label><select id="profile" aria-describedby="languageHelp"><option value="francais">Français</option><option value="anglais">Anglais</option><option value="auto">Détection automatique</option></select>
 <p id="languageHelp" class="muted small">Choisissez la langue de l’échange. Le texte reste dans la langue parlée.</p>
 <label class="checkbox"><input id="testMode" type="checkbox"> Test sur les 5 premières minutes</label><p class="muted small">Le mode test produit des PDF marqués TEST et ne valide pas le texte.</p>
@@ -26,6 +29,7 @@
 <div class="metadata"><div><label for="title">Titre du document</label><input id="title" maxlength="500"></div><div><label for="participants">Participants (facultatif)</label><input id="participants" maxlength="4000"></div></div>
 <div class="audio-tools">
 <audio id="player" controls preload="metadata" aria-label="Lecture de l’audio local"></audio>
+<button id="cleanPlayback" class="quiet" hidden>Libérer l’audio après validation…</button>
 <div class="transport" aria-label="Commandes de correction audio">
 <button id="previousSegment" title="Alt + flèche haut">← Segment précédent</button><button id="playSegment" class="primary" title="Ctrl + Entrée">Écouter le segment</button><button id="nextSegment" title="Alt + flèche bas">Segment suivant →</button>
 <button id="rewind" aria-label="Reculer de trois secondes">−3 s</button><button id="playPause" title="F8">Lire / Pause</button><button id="forward" aria-label="Avancer de trois secondes">+3 s</button>
@@ -43,4 +47,13 @@
 </main>
 <dialog id="rawDialog" aria-labelledby="rawHeading"><div class="section-title"><h2 id="rawHeading">Transcription brute · lecture seule</h2><button id="closeRaw">Fermer</button></div><p class="muted">Les corrections et les versions validées sont conservées séparément.</p><pre id="rawText"></pre></dialog>
 <div id="error" class="error" role="alert" hidden></div><footer>LocalASR · Aucun compte requis · Aucun service de transcription distant</footer>
+<dialog id="mediaDialog" aria-labelledby="mediaTitle" aria-describedby="mediaEffect">
+<form method="dialog">
+<h2 id="mediaTitle">Confirmer le nettoyage</h2>
+<strong id="mediaName" class="path"></strong>
+<p id="mediaEffect"></p>
+<button value="cancel" class="quiet" autofocus>Annuler</button>
+<button id="mediaConfirm" value="confirmed">Supprimer la copie</button>
+</form>
+</dialog>
 </body></html>
