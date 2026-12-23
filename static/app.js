@@ -51,7 +51,14 @@ function renderSegments() {
     start.textContent = timecode(segment.start); end.textContent = timecode(segment.end); action.textContent = "▶ Écouter";
     stamp.append(start, end, action); stamp.title = `Écouter de ${timecode(segment.start)} à ${timecode(segment.end)}`;
     stamp.setAttribute("aria-label", `Écouter le segment ${index+1}, début ${timecode(segment.start)}, fin ${timecode(segment.end)}`);
-    stamp.addEventListener("click", () => { activateSegment(index); playSelected().catch(showError); });
+    if (metadata.playback_removed) {
+      stamp.disabled = true;
+      action.textContent = "Audio retiré";
+      stamp.title = "La réécoute de ce projet a été désactivée.";
+      stamp.setAttribute("aria-label", `Segment ${index+1}, de ${start.textContent} à ${end.textContent}, audio retiré`);
+    } else {
+      stamp.addEventListener("click", () => { activateSegment(index); playSelected().catch(showError); });
+    }
     const textarea = document.createElement("textarea"); textarea.value = segment.text; textarea.dataset.index = index;
     textarea.rows = Math.min(8, Math.max(2, Math.ceil(segment.text.length / 85), segment.text.split("\n").length));
     textarea.spellcheck = false; // Avoid sending text to an enhanced browser spelling service.
@@ -72,7 +79,7 @@ function updateSelection() {
   $("selectionInfo").textContent = segment ? `Segment ${activeSegment+1} / ${working.segments.length} · ${timecode(segment.start)} — ${timecode(segment.end)}` : "Aucun segment sélectionné.";
   $("previousSegment").disabled = position <= 0;
   $("nextSegment").disabled = position < 0 || position >= matchingIndices.length-1;
-  $("playSegment").disabled = !segment;
+  $("playSegment").disabled = !segment || !!metadata.playback_removed;
 }
 function activateSegment(index, focus=false) {
   if (!working?.segments[index]) return;
@@ -96,11 +103,12 @@ function scheduleClipEnd() {
   clipTimer = setTimeout(() => { enforceClipEnd(); scheduleClipEnd(); }, Math.max(30, (clipEnd-player.currentTime)*1000/player.playbackRate));
 }
 async function playSelected() {
+  if (metadata?.playback_removed) return;
   const segment = working?.segments[activeSegment]; if (!segment) return;
   clearClip(); $("player").currentTime = segment.start; clipEnd = segment.end;
   await $("player").play(); scheduleClipEnd();
 }
-async function togglePlayback() { const player = $("player"); if (player.paused) { await player.play(); } else player.pause(); }
+async function togglePlayback() { if (metadata?.playback_removed) return; const player = $("player"); if (player.paused) { await player.play(); } else player.pause(); }
 function skipAudio(delta) { clearClip(); const player = $("player"); player.currentTime = Math.max(0, Math.min(Number.isFinite(player.duration) ? player.duration : metadata.duration_seconds, player.currentTime+delta)); }
 function pdfLink(name) { const link = $("lastPdf"); link.href = `/api/projects/${currentId}/files/${encodeURIComponent(name)}`; link.textContent = `Télécharger ${name}`; link.hidden = false; }
 function openProject(id) {
@@ -119,7 +127,11 @@ async function selectProject(id) {
   if (["DRAFT","VALIDATED"].includes(metadata.status)) {
     working = await api(`/api/projects/${id}/working`);
     $("title").value = working.title; $("participants").value = working.participants;
-    $("player").src = `/api/projects/${id}/media`;
+    $("player").removeAttribute("src");
+    $("player").hidden = !!metadata.playback_removed;
+    for (const control of ["rewind","playPause","forward","speed"]) $(control).disabled = !!metadata.playback_removed;
+    if (!metadata.playback_removed) $("player").src = `/api/projects/${id}/media`;
+    $("cleanPlayback").hidden = !!metadata.playback_removed || metadata.status !== "VALIDATED";
     $("saveState").textContent = "Enregistré"; $("editing").hidden = false;
     $("validate").textContent = metadata.test ? "CRÉER UN PDF TEST — NON VALIDÉ" : "VALIDER ET CRÉER LE PDF";
     $("search").value = ""; activeSegment = Math.max(0, Math.min(Number(preference(`segment.${id}`)) || 0, working.segments.length-1));
@@ -144,7 +156,7 @@ async function refreshInbox() {
   const names = await api("/api/inbox"), select = $("inbox"); select.replaceChildren(new Option("Choisir…", ""));
   names.forEach(name => select.add(new Option(name, name))); select.value = selectedInbox;
 }
-function choose(file) { selectedFile = file; selectedInbox = ""; $("inbox").value = ""; $("reference").value = ""; $("selected").textContent = file ? file.name : "Aucun fichier sélectionné"; }
+function choose(file) { selectedFile = file; if (!file) $("file").value = ""; selectedInbox = ""; $("inbox").value = ""; $("reference").value = ""; $("selected").textContent = file ? file.name : "Aucun fichier sélectionné"; }
 $("file").addEventListener("change", () => choose($("file").files[0]));
 $("drop").addEventListener("dragover", event => { event.preventDefault(); $("drop").classList.add("drag"); });
 $("drop").addEventListener("dragleave", () => $("drop").classList.remove("drag"));
@@ -152,22 +164,70 @@ $("drop").addEventListener("drop", event => { event.preventDefault(); $("drop").
 $("inbox").addEventListener("change", () => { selectedInbox = $("inbox").value; selectedFile = null; $("reference").value = ""; $("selected").textContent = selectedInbox || "Aucun fichier sélectionné"; });
 $("reference").addEventListener("input", () => { selectedFile = null; selectedInbox = ""; $("inbox").value = ""; $("selected").textContent = $("reference").value || "Aucun fichier sélectionné"; });
 $("refreshInbox").addEventListener("click", () => refreshInbox().catch(showError));
+async function releaseMedia(payload, label) {
+  clearError();
+  const plan = await api("/api/media-preview", payload);
+  if ((payload.project && (currentId !== payload.project || dirty)) || (payload.name && payload.name !== selectedInbox)) return;
+  const dialog = $("mediaDialog");
+  $("mediaName").textContent = label;
+  $("mediaConfirm").textContent = payload.project ? "Supprimer le WAV" : "Supprimer la copie INBOX";
+  const size = plan.bytes >= 1073741824 ? (plan.bytes / 1073741824).toFixed(2) + " Gio" : (plan.bytes / 1048576).toFixed(1) + " Mio";
+  $("mediaEffect").textContent = "Espace récupérable · " + size + ". " +
+    (payload.project ? "La réécoute de ce projet sera désactivée. " : "La copie est identique à l’original indiqué. ") +
+    "Les documents et l’original restent intacts.";
+  dialog.returnValue = "";
+  const accepted = await new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === "confirmed");
+    dialog.showModal();
+  });
+  if (!accepted) return;
+  if (payload.project) {
+    $("player").pause(); $("player").removeAttribute("src"); $("player").load();
+  }
+  try {
+    await api("/api/release-media", {...payload, token:plan.token, confirmed:true});
+    if (payload.name === selectedInbox) { choose(null); $("cleanupOriginal").value = ""; }
+    $("availability").textContent = "Nettoyage terminé. Les documents sont conservés.";
+    await refreshInbox();
+  } finally {
+    if (payload.project && currentId === payload.project) await openProject(currentId);
+  }
+}
+$("cleanInbox").addEventListener("click", () => {
+  if (!selectedInbox) return showError(new Error("Sélectionnez une copie dans le dossier INBOX."));
+  const original = $("cleanupOriginal").value.trim();
+  if (!original) return showError(new Error("Indiquez le chemin de l’original à comparer."));
+  $("cleanInbox").disabled = true;
+  $("cleanInbox").textContent = "Vérification des fichiers…";
+  releaseMedia({name:selectedInbox, original:original.trim().replace(/^"|"$/g,"")}, selectedInbox).catch(showError).finally(() => {
+    $("cleanInbox").disabled = false;
+    $("cleanInbox").textContent = "Vérifier la copie INBOX sélectionnée";
+  });
+});
+$("cleanPlayback").addEventListener("click", async () => {
+  const project = currentId;
+  try {
+    await flush();
+    if (currentId === project) await releaseMedia({project}, metadata.source_name);
+  } catch (error) { showError(error); }
+});
 $("refreshProjects").addEventListener("click", () => refreshProjects().catch(showError));
 $("transcribe").addEventListener("click", async () => {
   if (processing) return;
   processing = true; $("transcribe").disabled = true; clearError();
   try {
     await flush();
+    if ((await api("/api/health")).busy) throw new Error("Attendez la fin du traitement avant un nouvel import.");
     if (selectedFile) {
       $("availability").textContent = "Copie dans le dossier local…";
       const response = await fetch(`/api/upload?name=${encodeURIComponent(selectedFile.name)}`, {method:"POST", headers:{"X-LocalASR-Token":token}, body:selectedFile});
       const uploaded = await response.json(); if (!response.ok) throw new Error(uploaded.error);
       selectedInbox = uploaded.name; selectedFile = null;
     }
-    const reference = $("reference").value.trim();
+    const reference = $("reference").value.trim().replace(/^"|"$/g,"");
     if (!reference && !selectedInbox) throw new Error("Choisissez un fichier à transcrire.");
     const result = await api("/api/transcribe", {inbox_name:selectedInbox, reference, profile:$("profile").value, test:$("testMode").checked});
-    $("availability").textContent = "Le traitement se poursuit localement."; await openProject(result.id);
+    choose(null); $("availability").textContent = "Le traitement se poursuit localement."; await openProject(result.id);
   } catch (error) { showError(error); } finally { processing = false; $("transcribe").disabled = false; }
 });
 $("title").addEventListener("input", () => { working.title = $("title").value; changed(); });
@@ -212,7 +272,8 @@ $("validate").addEventListener("click", async () => {
   $("editing").inert = true;
   const id = currentId;
   try { await flush(); if (currentId !== id) return; const result = await api(`/api/projects/${id}/validate`, {revision:working.revision, test:metadata.test}); if (currentId === id) { pdfLink(result.name); metadata.status = result.test || dirty ? "DRAFT" : "VALIDATED"; displayStatus(); } await refreshProjects(); }
-  catch(error) { showError(error); } finally { $("validate").disabled = false; $("editing").inert = false; }
+  catch(error) { showError(error); } finally { $("validate").disabled = false; $("editing").inert = false;
+    $("cleanPlayback").hidden = !!metadata.playback_removed || metadata.status !== "VALIDATED"; }
 });
 document.querySelectorAll("[data-export]").forEach(button => button.addEventListener("click", async () => {
   const id = currentId;
@@ -223,7 +284,7 @@ let polling = false;
 setInterval(async () => {
   if (polling || !currentId || working) return;
   polling = true;
-  try { const item = await api(`/api/projects/${currentId}`); $("progress").textContent = item.stage; if (!["QUEUED","TRANSCRIBING"].includes(item.status)) await openProject(currentId); }
+  try { const item = await api(`/api/projects/${currentId}`); $("progress").textContent = item.stage; if (!["QUEUED","TRANSCRIBING"].includes(item.status)) { await openProject(currentId); await refreshInbox(); } }
   catch(error) { showError(error); } finally { polling = false; }
 }, 1800);
 const appReady = (async () => { const config = await api("/api/config"); token = config.token; $("inboxPath").textContent = config.inbox;
